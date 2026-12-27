@@ -10,7 +10,18 @@ import skillRoutes from "./routes/skillRoutes.js";
 
 dotenv.config();
 const app = express();
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
+
+const allowedOrigins = [
+  "https://my-portfolio-neon-eight-83.vercel.app",
+  "https://rohit-portfolio.vercel.app",
+  "http://localhost:5173"
+];
+
+app.use(cors({
+  origin: allowedOrigins,
+  methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
 app.use(express.json());
 
 app.get("/api/health", (_req, res) => res.json({ status: "ok", message: "Portfolio API is running" }));
