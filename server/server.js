@@ -7,13 +7,13 @@ import projectRoutes from "./routes/projectRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import educationRoutes from "./routes/educationRoutes.js";
 import skillRoutes from "./routes/skillRoutes.js";
+import visitorRoutes from "./routes/VisitorRoutes.js"
 
 dotenv.config();
 const app = express();
 
 const allowedOrigins = [
   "https://my-portfolio-neon-eight-83.vercel.app",
-  "https://rohit-portfolio.vercel.app",
   "http://localhost:5173"
 ];
 
@@ -30,6 +30,7 @@ app.use("/api/projects", projectRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/education", educationRoutes);
 app.use("/api/skills", skillRoutes);
+app.use("/api/visitors",visitorRoutes);
 
 
 const PORT = process.env.PORT || 5000;

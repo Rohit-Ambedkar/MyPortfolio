@@ -19,26 +19,28 @@ const createAdmin = async () => {
       throw new Error("Admin password must be at least 12 characters.");
     }
 
-    const existingAdmin = await Admin.findOne({
-      email: ADMIN_EMAIL.toLowerCase().trim(),
-    });
-
-    if (existingAdmin) {
-      console.log("Admin account already exists.");
-      return;
-    }
-
+    const email = ADMIN_EMAIL.toLowerCase().trim();
     const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 12);
 
-    await Admin.create({
-      name: ADMIN_NAME,
-      email: ADMIN_EMAIL,
-      password: hashedPassword,
-    });
+    const existingAdmin = await Admin.findOne({ email });
 
-    console.log("Admin account created successfully!");
+    if (existingAdmin) {
+      existingAdmin.name = ADMIN_NAME;
+      existingAdmin.password = hashedPassword;
+      await existingAdmin.save();
+
+      console.log("Admin password updated successfully!");
+    } else {
+      await Admin.create({
+        name: ADMIN_NAME,
+        email,
+        password: hashedPassword,
+      });
+
+      console.log("Admin account created successfully!");
+    }
   } catch (error) {
-    console.error("Admin creation failed:", error.message);
+    console.error("Admin operation failed:", error.message);
     process.exitCode = 1;
   } finally {
     await mongoose.disconnect();

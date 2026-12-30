@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+   LineChart,
+   Line,
+   XAxis,
+   YAxis,
+   CartesianGrid,
+   Tooltip,
+   ResponsiveContainer,
+
+} from "recharts";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -38,6 +48,17 @@ export default function AdminDashboard() {
   const [contacts, setContacts] = useState([]);
   const [skills, setSkills] = useState([]);
   const [education, setEducation] = useState([]);
+
+  const [visitorData,setVisitorData] = useState({
+    totalVisitors:0,
+    todayVisitors:0,
+    weeklyVisitors:0,
+    monthlyVisitors:0,
+    deviceStates:[],
+    recentVisitors:[],
+    dailyStats:[],
+
+  })
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -81,6 +102,7 @@ export default function AdminDashboard() {
         contactRes,
         skillRes,
         educationRes,
+        visitorRes,
       ] = await Promise.all([
         fetch(`${API}/api/projects`),
         fetch(`${API}/api/contact`, {
@@ -90,11 +112,18 @@ export default function AdminDashboard() {
         }),
         fetch(`${API}/api/skills`),
         fetch(`${API}/api/education`),
+        fetch(`${API}/api/visitors/analytics`,
+          {
+            headers:{
+              Authorization: `Bearer ${token}`,
+            },
+    })
       ]);
 
       if (
         projectRes.status === 401 ||
-        contactRes.status === 401
+        contactRes.status === 401 ||
+        visitorRes.status === 401
       ) {
         localStorage.removeItem("adminToken");
         localStorage.removeItem("admin");
@@ -116,11 +145,13 @@ export default function AdminDashboard() {
         contactData,
         skillData,
         educationData,
+        visitorData,
       ] = await Promise.all([
         projectRes.json(),
         contactRes.json(),
         skillRes.json(),
         educationRes.json(),
+        visitorRes.json(),
       ]);
 
       setProjects(
@@ -146,6 +177,8 @@ export default function AdminDashboard() {
           ? educationData
           : educationData.education || []
       );
+
+      setVisitorData(visitorData);
 
     } catch (err) {
       handleError(err.message);
@@ -564,6 +597,343 @@ export default function AdminDashboard() {
           <p>Contact Messages</p>
         </div>
       </section>
+
+
+      {/* Visitor Analytics */}
+<section className="admin-section">
+  <div className="admin-section-header"
+  style={{
+    display:"flex",
+    justifyContent:"space-between",
+    alignItems:"center",
+    width:"100%",
+  }}>
+    <h2>📊 Visitor Analytics</h2>
+
+
+<button
+  onClick={loadData}
+  title="Refresh"
+  aria-label="Refresh"
+  style={{
+    background: "#2563eb",
+    color: "white",
+    width: "42px",
+    height: "42px",
+    border: "none",
+    borderRadius: "50%",
+    cursor: "pointer",
+    fontSize: "24px",
+    marginLeft: "auto",
+  }}
+>
+  ⟳
+</button>
+</div>
+
+{/* Export Visitor History */}
+<button
+  onClick={async () => {
+    try {
+      const response = await fetch(
+        `${API}/api/visitors/history`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Export failed");
+      }
+
+      const visitors = result.visitors || [];
+
+      if (visitors.length === 0) {
+        alert("Export karne ke liye koi visitor history nahi hai.");
+        return;
+      }
+
+      const headers = [
+        "Session ID",
+        "Page",
+        "Device",
+        "Browser",
+        "Operating System",
+        "Referrer",
+        "Visit Time",
+      ];
+
+      const rows = visitors.map((visitor) => [
+        visitor.sessionId,
+        visitor.page,
+        visitor.device,
+        visitor.browser,
+        visitor.operatingSystem,
+        visitor.referrer,
+        new Date(visitor.visitedAt).toLocaleString(),
+      ]);
+
+      const escapeCSV = (value) =>
+        `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+      const csvContent = [
+        headers.map(escapeCSV).join(","),
+        ...rows.map((row) => row.map(escapeCSV).join(",")),
+      ].join("\r\n");
+
+      const blob = new Blob(
+        ["\uFEFF" + csvContent],
+        { type: "text/csv;charset=utf-8;" }
+      );
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "visitor-history.csv";
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      URL.revokeObjectURL(url);
+
+      alert("Visitor History CSV download ho gayi!");
+    } catch (error) {
+      console.error("CSV Export Error:", error);
+      alert(error.message || "CSV download nahi ho payi.");
+    }
+  }}
+  style={{
+    background: "#16a34a",
+    color: "#ffffff",
+    padding: "10px 16px",
+    border: "none",
+    borderRadius: "8px",
+    cursor: "pointer",
+    marginRight: "10px",
+  }}
+>
+  📥 Export Visitor History
+</button>
+
+
+    {/* History delete button */}
+<button
+  onClick={async () => {
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete all visitor history?"
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      const response = await fetch(
+        `${API}/api/visitors/history`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Delete failed");
+      }
+
+      alert("Visitor history deleted successfully!");
+
+      await loadData();
+    } catch (error) {
+      console.error(error);
+      alert(error.message || "Unable to delete visitor history");
+    }
+  }}
+  style={{
+    background: "#dc2626",
+    color: "#ffffff",
+    padding: "10px 16px",
+    border: "none",
+    borderRadius: "8px",
+    cursor: "pointer",
+    marginTop: "10px",
+  }}
+>
+  🗑️ Delete Visitor History
+</button>
+
+
+
+  {/* </div> */}
+
+  <div className="admin-stats">
+    <div className="admin-stat-card">
+      <h3>Total Visits</h3>
+      <p>{visitorData.totalVisitors}</p>
+    </div>
+
+    <div className="admin-stat-card">
+      <h3>Today's Visits</h3>
+      <p>{visitorData.todayVisitors}</p>
+    </div>
+
+    <div className="admin-stat-card">
+      <h3>Weekly Visits</h3>
+      <p>{visitorData.weeklyVisitors}</p>
+    </div>
+
+    <div className="admin-stat-card">
+      <h3>Monthly Visits</h3>
+      <p>{visitorData.monthlyVisitors}</p>
+    </div>
+  </div>
+
+
+
+{/* Daily Visitors Graph */}
+<div
+  className="admin-section"
+  style={{
+    marginTop: "25px",
+    padding: "20px",
+    background: "rgba(255,255,255,0.06)",
+    borderRadius: "15px",
+  }}
+>
+  <h2 style={{ marginBottom: "20px" }}>
+    📈 Daily Visitors (Last 7 Days)
+  </h2>
+
+  <div style={{ width: "100%", height: "300px" }}>
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart
+        data={Array.from({ length: 7 }, (_, index) => {
+          const date = new Date();
+          date.setDate(date.getDate() - (6 - index));
+
+          const dateKey = [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0"),
+          ].join("-");
+
+          const found = visitorData.dailyStats?.find(
+            (item) => item._id === dateKey
+          );
+
+          return {
+            date: date.toLocaleDateString("en-IN", {
+              day: "2-digit",
+              month: "short",
+            }),
+            visits: found ? found.count : 0,
+          };
+        })}
+      >
+        <CartesianGrid strokeDasharray="3 3" stroke="#64748b" />
+
+        <XAxis dataKey="date" stroke="#ffffff" />
+
+        <YAxis
+          stroke="#ffffff"
+          allowDecimals={false}
+        />
+
+        <Tooltip />
+
+        <Line
+          type="monotone"
+          dataKey="visits"
+          stroke="#38bdf8"
+          strokeWidth={3}
+          dot={{ r: 5 }}
+          activeDot={{ r: 7 }}
+        />
+      </LineChart>
+    </ResponsiveContainer>
+  </div>
+</div>
+
+
+  <h3>Device Statistics</h3>
+
+  {visitorData.deviceStats.length === 0 ? (
+    <p>No device data available yet.</p>
+  ) : (
+    <div>
+      {visitorData.deviceStats.map((device, index) => (
+        <p key={index}>
+          {device._id}: <strong>{device.count}</strong> visits
+        </p>
+      ))}
+    </div>
+  )}
+
+  <h3>Recent Visitor History</h3>
+
+  {visitorData.recentVisitors.length === 0 ? (
+    <p>No visitors recorded yet.</p>
+  ) : (
+    <div style={{ overflowX: "auto" }}>
+      <table
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          marginTop: "15px",
+        }}
+      >
+        <thead>
+          <tr>
+            <th style={{ padding: "10px" }}>Page</th>
+            <th style={{ padding: "10px" }}>Device</th>
+            <th style={{ padding: "10px" }}>Browser</th>
+            <th style={{ padding: "10px" }}>Operating System</th>
+            <th style={{ padding: "10px" }}>Referrer</th>
+            <th style={{ padding: "10px" }}>Visit Time</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {visitorData.recentVisitors.map((visitor) => (
+            <tr key={visitor._id}>
+              <td style={{ padding: "10px" }}>
+                {visitor.page}
+              </td>
+
+              <td style={{ padding: "10px" }}>
+                {visitor.device}
+              </td>
+
+              <td style={{ padding: "10px" }}>
+                {visitor.browser}
+              </td>
+
+              <td style={{ padding: "10px" }}>
+                {visitor.operatingSystem}
+              </td>
+
+              <td style={{ padding: "10px" }}>
+                {visitor.referrer}
+              </td>
+
+              <td style={{ padding: "10px" }}>
+                {new Date(visitor.visitedAt).toLocaleString()}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</section>
 
       {/* Add Project */}
       <section className="admin-section">
